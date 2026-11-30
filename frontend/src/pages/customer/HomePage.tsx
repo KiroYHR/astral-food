@@ -41,7 +41,7 @@ export const HomePage: React.FC = () => {
   const [minRating, setMinRating] = useState<number>(0);
   const [sortBy, setSortBy] = useState<'popular' | 'rating'>('popular');
 
-  // Top 4 Carousel state (tự động đổi sau 3s + vuốt qua lại)
+  // Top 4 Carousel state
   const [activeSlide, setActiveSlide] = useState(0);
   const [isCarouselPaused, setIsCarouselPaused] = useState(false);
   const [dragDeltaX, setDragDeltaX] = useState(0);
@@ -72,7 +72,7 @@ export const HomePage: React.FC = () => {
         return;
       }
 
-      // Fallback an toàn nếu server chưa cập nhật route /products/top-selling
+      // Fallback khi server chưa kích hoạt endpoint /products/top-selling: ưu tiên món chính giá trị cao nhất mỗi quán
       const prioritizedStores = [...storeList].sort((a, b) => (b.rating || 0) - (a.rating || 0));
       const storeProductBuckets = await Promise.all(
         prioritizedStores.slice(0, 6).map(async (store) => {
@@ -80,6 +80,7 @@ export const HomePage: React.FC = () => {
             const prods = await productService.getProductsByStore(store.id);
             return prods
               .filter((p) => p.is_available !== false)
+              .sort((a, b) => Number(b.price) - Number(a.price))
               .map((p) => ({ product: p, store }));
           } catch {
             return [];
@@ -93,15 +94,16 @@ export const HomePage: React.FC = () => {
       for (const bucket of storeProductBuckets) {
         if (fallbackItems.length >= 4) break;
         if (bucket.length > 0) {
-          const first = bucket[0];
-          usedProductIds.add(first.product.id);
+          const topDish = bucket[0];
+          usedProductIds.add(topDish.product.id);
           fallbackItems.push({
             rank: fallbackItems.length + 1,
             quantity_sold: 0,
+            total_revenue: 0,
             orders_count: 0,
             source: 'featured',
-            product: first.product,
-            store: first.store,
+            product: topDish.product,
+            store: topDish.store,
           });
         }
       }
@@ -114,6 +116,7 @@ export const HomePage: React.FC = () => {
             fallbackItems.push({
               rank: fallbackItems.length + 1,
               quantity_sold: 0,
+              total_revenue: 0,
               orders_count: 0,
               source: 'featured',
               product: pair.product,
@@ -129,7 +132,7 @@ export const HomePage: React.FC = () => {
     }
   };
 
-  // Tự động chuyển món sau mỗi 3 giây
+  // Tự động chuyển slide sau mỗi 3 giây khi không rê chuột / tương tác
   useEffect(() => {
     if (topDishes.length <= 1 || isCarouselPaused) return;
 
@@ -152,6 +155,11 @@ export const HomePage: React.FC = () => {
     setActiveSlide((prev) => (prev + 1) % topDishes.length);
   };
 
+  const handleOpenDishModal = (item: TopSellingDishItem) => {
+    setSelectedProduct(item.product);
+    setSelectedProductStore(item.store);
+  };
+
   const handleDragStart = (clientX: number) => {
     dragStartXRef.current = clientX;
     didSwipeRef.current = false;
@@ -161,7 +169,7 @@ export const HomePage: React.FC = () => {
   const handleDragMove = (clientX: number) => {
     if (dragStartXRef.current === null) return;
     const delta = clientX - dragStartXRef.current;
-    if (Math.abs(delta) > 6) {
+    if (Math.abs(delta) > 15) {
       didSwipeRef.current = true;
     }
     setDragDeltaX(delta);
@@ -296,7 +304,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* ==========================================
-          2. TOP 4 MÓN NGON BÁN CHẠY HÔM QUA (BANNER CAROUSEL 3S)
+          2. TOP 4 MÓN NGON BÁN CHẠY HÔM QUA
          ========================================== */}
       {topDishes.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
@@ -313,7 +321,7 @@ export const HomePage: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-1">
-                4 món ăn được đặt nhiều nhất trong ngày hôm qua — tự động chuyển sau 3 giây, vuốt qua lại để khám phá
+                Tuyển chọn 4 món ăn có doanh thu và lượng đặt cao nhất ngày hôm qua
               </p>
             </div>
 
@@ -342,9 +350,9 @@ export const HomePage: React.FC = () => {
             )}
           </div>
 
-          {/* Large Promotional Banner Viewport */}
+          {/* Split 2-Column Editorial Banner */}
           <div
-            className="relative rounded-3xl overflow-hidden shadow-2xl shadow-orange-500/15 border border-orange-100 bg-gray-950 select-none touch-pan-y cursor-grab active:cursor-grabbing"
+            className="relative rounded-3xl overflow-hidden shadow-2xl shadow-orange-500/15 border border-orange-100 bg-[#1C1917] select-none touch-pan-y"
             onMouseEnter={() => setIsCarouselPaused(true)}
             onMouseLeave={() => {
               setIsCarouselPaused(false);
@@ -353,162 +361,187 @@ export const HomePage: React.FC = () => {
               }
             }}
             onPointerDown={(e) => {
-              if ((e.target as HTMLElement).closest('button, a')) return;
+              if ((e.target as HTMLElement).closest('button, a, [data-no-drag="true"]')) return;
               handleDragStart(e.clientX);
             }}
             onPointerMove={(e) => handleDragMove(e.clientX)}
             onPointerUp={handleDragEnd}
             onPointerCancel={handleDragEnd}
           >
-            {/* Sliding Track */}
             <div
-              className={`flex ${dragDeltaX === 0 ? 'transition-transform duration-700 ease-out' : ''}`}
+              className={`flex ${dragDeltaX === 0 ? 'transition-transform duration-500 ease-out' : ''}`}
               style={{
                 transform: `translateX(calc(-${safeSlideIndex * 100}% + ${dragDeltaX}px))`,
               }}
             >
-              {topDishes.map((item, idx) => {
-                const isActive = idx === safeSlideIndex;
+              {topDishes.map((item) => {
+                const revenueVal =
+                  item.total_revenue && item.total_revenue > 0
+                    ? item.total_revenue
+                    : item.quantity_sold > 0
+                      ? item.quantity_sold * Number(item.product.price)
+                      : 0;
+
                 return (
                   <div
                     key={item.product.id}
-                    className="w-full shrink-0 relative h-[420px] sm:h-[460px] lg:h-[500px] overflow-hidden"
+                    className="w-full shrink-0 grid grid-cols-1 md:grid-cols-12 md:h-[380px] lg:h-[420px] bg-gradient-to-br from-[#1C1917] via-[#2A1B14] to-[#1C1917]"
                   >
-                    {/* Background Dish Image */}
-                    <img
-                      src={item.product.image_s3_url}
-                      alt={item.product.name}
-                      draggable={false}
-                      className={`w-full h-full object-cover transition-transform duration-[3000ms] ease-out ${
-                        isActive ? 'scale-105' : 'scale-100'
-                      }`}
-                    />
+                    {/* Cột Trái: Thông tin món ăn & Nút đặt món */}
+                    <div className="md:col-span-6 p-6 sm:p-8 lg:p-10 flex flex-col justify-between gap-4 order-2 md:order-1">
+                      <div className="space-y-3">
+                        {/* Badges */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-coral-gradient text-white text-xs font-black tracking-wide shadow-md shadow-orange-500/30">
+                            <Flame className="w-3.5 h-3.5 fill-white" />
+                            <span>TOP #{item.rank} BÁN CHẠY</span>
+                          </span>
 
-                    {/* Dark Cinematic Scrim */}
-                    <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-black/15" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/25" />
-
-                    {/* Banner Content */}
-                    <div className="relative z-10 h-full flex flex-col justify-between p-6 sm:p-10 lg:p-14 max-w-2xl">
-                      {/* Top Badges */}
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-coral-gradient text-white text-xs font-black tracking-wide shadow-lg shadow-orange-500/30">
-                          <Flame className="w-3.5 h-3.5 fill-white" />
-                          <span>TOP #{item.rank} BÁN CHẠY</span>
-                        </span>
-
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 backdrop-blur-md text-amber-200 border border-white/20 text-xs font-bold">
-                          <ShoppingBag className="w-3.5 h-3.5" />
                           {item.quantity_sold > 0 ? (
-                            <span>
-                              {item.quantity_sold} phần đã đặt{' '}
-                              {item.source === 'yesterday' ? 'hôm qua' : 'gần đây'}
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-amber-200 border border-white/15 text-xs font-bold">
+                              <ShoppingBag className="w-3.5 h-3.5" />
+                              <span>
+                                {item.quantity_sold} phần{' '}
+                                {item.source === 'yesterday' ? 'hôm qua' : 'gần đây'}
+                                {revenueVal > 0
+                                  ? ` • ${Math.round(revenueVal).toLocaleString('vi-VN')} đ`
+                                  : ''}
+                              </span>
                             </span>
                           ) : (
-                            <span>Món nổi bật được yêu thích</span>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-orange-200 border border-white/15 text-xs font-bold">
+                              Món đặc trưng của quán
+                            </span>
                           )}
-                        </span>
-                      </div>
+                        </div>
 
-                      {/* Middle & Bottom Dish Showcase */}
-                      <div className="space-y-4">
-                        {/* Store pill */}
-                        <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 text-white">
+                        {/* Store Pill */}
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/stores/${item.store.id}`)}
+                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white transition-colors cursor-pointer"
+                        >
                           <img
                             src={item.store.logo_s3_url}
                             alt={item.store.name}
                             draggable={false}
-                            className="w-6 h-6 rounded-lg object-cover border border-white/30"
+                            className="w-5 h-5 rounded-md object-cover border border-white/30"
                           />
-                          <span className="text-xs font-bold">{item.store.name}</span>
+                          <span className="text-xs font-bold truncate max-w-[200px]">
+                            {item.store.name}
+                          </span>
                           {(item.store.review_count ?? 0) > 0 && Number(item.store.rating) > 0 && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 pl-1 border-l border-white/25">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-300 pl-1.5 border-l border-white/20">
                               <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
                               {Number(item.store.rating).toFixed(1)}
                             </span>
                           )}
-                        </div>
+                        </button>
 
+                        {/* Dish Title & Description */}
                         <div className="space-y-2">
-                          <h3 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight drop-shadow-sm line-clamp-2">
+                          <h3
+                            onClick={() => {
+                              if (didSwipeRef.current) return;
+                              handleOpenDishModal(item);
+                            }}
+                            className="text-2xl sm:text-3xl lg:text-4xl font-black text-white hover:text-amber-300 transition-colors tracking-tight leading-tight line-clamp-2 cursor-pointer"
+                          >
                             {item.product.name}
                           </h3>
-                          <p className="text-xs sm:text-base text-white/85 line-clamp-2 max-w-xl leading-relaxed">
-                            {item.product.description || 'Hương vị đậm đà chuẩn quán, nguyên liệu tươi ngon mỗi ngày.'}
+                          <p className="text-xs sm:text-sm text-orange-100/80 line-clamp-2 leading-relaxed">
+                            {item.product.description ||
+                              'Hương vị đậm đà chuẩn quán, nguyên liệu tươi ngon được yêu thích mỗi ngày.'}
                           </p>
                         </div>
+                      </div>
 
-                        <div className="flex flex-wrap items-center gap-4 pt-2">
-                          <div className="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight">
-                            {Number(item.product.price).toLocaleString('vi-VN')} đ
-                          </div>
+                      {/* Price & Action Buttons */}
+                      <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-2xl sm:text-3xl font-black text-amber-300 tracking-tight">
+                          {Number(item.product.price).toLocaleString('vi-VN')} đ
+                        </div>
 
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (didSwipeRef.current) return;
-                                setSelectedProduct(item.product);
-                                setSelectedProductStore(item.store);
-                              }}
-                              className="px-5 py-3 rounded-2xl bg-coral-gradient hover:opacity-95 text-white font-black text-xs sm:text-sm shadow-xl shadow-orange-500/30 flex items-center gap-2 transition-all active:scale-95 cursor-pointer"
-                            >
-                              <Plus className="w-4 h-4" />
-                              <span>Đặt Ngay Món Này</span>
-                            </button>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDishModal(item)}
+                            className="px-5 py-2.5 sm:py-3 rounded-2xl bg-coral-gradient hover:opacity-95 text-white font-black text-xs sm:text-sm shadow-lg shadow-orange-500/30 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                          >
+                            <Plus className="w-4 h-4" />
+                            <span>Đặt Ngay Món Này</span>
+                          </button>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (didSwipeRef.current) return;
-                                navigate(`/stores/${item.store.id}`);
-                              }}
-                              className="px-4 py-3 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white border border-white/25 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all cursor-pointer"
-                            >
-                              <span>Xem Quán</span>
-                              <ArrowRight className="w-4 h-4" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/stores/${item.store.id}`)}
+                            className="px-4 py-2.5 sm:py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition-all cursor-pointer"
+                          >
+                            <span>Xem Quán</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
+                    </div>
+
+                    {/* Cột Phải: Ảnh món ăn rõ nét không bị zoom méo, bấm trực tiếp để đặt */}
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        if (didSwipeRef.current) return;
+                        handleOpenDishModal(item);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleOpenDishModal(item);
+                        }
+                      }}
+                      className="md:col-span-6 relative h-56 sm:h-72 md:h-full overflow-hidden bg-gray-900 cursor-pointer group order-1 md:order-2"
+                      title={`Bấm để đặt ${item.product.name}`}
+                    >
+                      <img
+                        src={item.product.image_s3_url}
+                        alt={item.product.name}
+                        draggable={false}
+                        className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
+                      />
+                      <div className="hidden md:block absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-[#1C1917] to-transparent pointer-events-none" />
+                      <div className="md:hidden absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#1C1917] to-transparent pointer-events-none" />
+
+                      <span className="absolute bottom-3 right-3 px-3 py-1.5 rounded-xl bg-black/65 backdrop-blur-md text-white text-[11px] font-bold border border-white/20 opacity-90 group-hover:bg-[#FF5A1F] group-hover:border-[#FF5A1F] transition-colors">
+                        + Bấm để đặt món
+                      </span>
                     </div>
                   </div>
                 );
               })}
             </div>
-
-            {/* Overlay Prev/Next Buttons on Desktop */}
-            {topDishes.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={goPrevSlide}
-                  className="hidden sm:flex absolute left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-black/45 hover:bg-black/70 text-white border border-white/20 backdrop-blur-md items-center justify-center transition-all cursor-pointer"
-                  aria-label="Slide trước"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={goNextSlide}
-                  className="hidden sm:flex absolute right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-black/45 hover:bg-black/70 text-white border border-white/20 backdrop-blur-md items-center justify-center transition-all cursor-pointer"
-                  aria-label="Slide tiếp theo"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              </>
-            )}
           </div>
 
-          {/* 4-Dish Quick Selector Cards Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* 4 Thẻ Chọn Nhanh & Đặt Món Trực Tiếp */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {topDishes.map((item, idx) => {
               const isSelected = idx === safeSlideIndex;
               return (
-                <button
+                <div
                   key={item.product.id}
-                  type="button"
-                  onClick={() => setActiveSlide(idx)}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => {
+                    if (isSelected) {
+                      handleOpenDishModal(item);
+                    } else {
+                      setActiveSlide(idx);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveSlide(idx);
+                    }
+                  }}
                   className={`group text-left p-3 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 relative overflow-hidden ${
                     isSelected
                       ? 'bg-orange-50/90 border-[#FF5A1F] shadow-md shadow-orange-500/10'
@@ -523,7 +556,7 @@ export const HomePage: React.FC = () => {
                     />
                     <span
                       className={`absolute top-1 left-1 px-1.5 py-0.5 rounded-md text-[10px] font-black text-white ${
-                        isSelected ? 'bg-[#FF5A1F]' : 'bg-black/70'
+                        isSelected ? 'bg-[#FF5A1F]' : 'bg-black/75'
                       }`}
                     >
                       #{item.rank}
@@ -539,22 +572,29 @@ export const HomePage: React.FC = () => {
                       {item.product.name}
                     </p>
                     <p className="text-[11px] text-gray-500 truncate mt-0.5">{item.store.name}</p>
-                    <div className="flex items-center justify-between gap-1 mt-1">
+                    <div className="flex items-center justify-between gap-2 mt-1.5">
                       <span className="text-xs font-black text-gray-900">
                         {Number(item.product.price).toLocaleString('vi-VN')} đ
                       </span>
-                      {item.quantity_sold > 0 && (
-                        <span className="text-[10px] font-bold text-orange-600 shrink-0">
-                          {item.quantity_sold} đơn
-                        </span>
-                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setActiveSlide(idx);
+                          handleOpenDishModal(item);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-[10px] font-bold flex items-center gap-0.5 cursor-pointer shrink-0 transition-colors"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Đặt</span>
+                      </button>
                     </div>
                   </div>
 
                   {isSelected && (
                     <span className="absolute bottom-0 left-0 right-0 h-1 bg-coral-gradient" />
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
