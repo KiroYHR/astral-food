@@ -420,7 +420,10 @@ export const productService = {
       );
 
       const aggregate = (ordersList: typeof db.orders, source: 'yesterday' | 'recent', exclude: Set<string>) => {
-        const counts = new Map<string, { product: Product; store: Store; qty: number; orders: Set<string> }>();
+        const counts = new Map<
+          string,
+          { product: Product; store: Store; qty: number; revenue: number; orders: Set<string> }
+        >();
         ordersList.forEach((ord) => {
           if (ord.status === 'CANCELLED') return;
           ord.items?.forEach((it) => {
@@ -428,14 +431,23 @@ export const productService = {
             const prod = prodMap.get(it.product_id);
             const store = prod ? storeMap.get(prod.store_id) : undefined;
             if (!prod || !store) return;
-            const curr = counts.get(prod.id) || { product: prod, store, qty: 0, orders: new Set<string>() };
-            curr.qty += it.quantity || 1;
+            const qty = it.quantity || 1;
+            const unitPrice = Number(it.unit_price ?? prod.price ?? 0);
+            const curr = counts.get(prod.id) || {
+              product: prod,
+              store,
+              qty: 0,
+              revenue: 0,
+              orders: new Set<string>(),
+            };
+            curr.qty += qty;
+            curr.revenue += unitPrice * qty;
             curr.orders.add(ord.id);
             counts.set(prod.id, curr);
           });
         });
         return Array.from(counts.values())
-          .sort((a, b) => b.qty - a.qty || b.orders.size - a.orders.size)
+          .sort((a, b) => b.revenue - a.revenue || b.qty - a.qty || b.orders.size - a.orders.size)
           .map((e) => ({ ...e, source }));
       };
 
@@ -453,6 +465,7 @@ export const productService = {
         collected.push({
           rank: collected.length + 1,
           quantity_sold: entry.qty,
+          total_revenue: entry.revenue,
           orders_count: entry.orders.size,
           source: 'yesterday',
           product: entry.product,
@@ -467,6 +480,7 @@ export const productService = {
           collected.push({
             rank: collected.length + 1,
             quantity_sold: entry.qty,
+            total_revenue: entry.revenue,
             orders_count: entry.orders.size,
             source: 'recent',
             product: entry.product,
@@ -478,12 +492,15 @@ export const productService = {
       if (collected.length < limit) {
         for (const st of activeStores) {
           if (collected.length >= limit) break;
-          const prod = db.products.find((p) => p.store_id === st.id && p.is_available !== false && !usedIds.has(p.id));
+          const prod = db.products
+            .filter((p) => p.store_id === st.id && p.is_available !== false && !usedIds.has(p.id))
+            .sort((a, b) => Number(b.price) - Number(a.price))[0];
           if (prod) {
             usedIds.add(prod.id);
             collected.push({
               rank: collected.length + 1,
               quantity_sold: 0,
+              total_revenue: 0,
               orders_count: 0,
               source: 'featured',
               product: prod,
@@ -503,10 +520,19 @@ export const productService = {
     const res: any = await apiClient.get('/stores/products/top-selling', {
       params: { limit },
     });
+    const rawItems: any[] = Array.isArray(res?.items) ? res.items.slice(0, limit) : [];
     return {
       period: res?.period || 'yesterday',
       date_label: res?.date_label || res?.dateLabel || defaultDateLabel,
-      items: Array.isArray(res?.items) ? res.items.slice(0, limit) : [],
+      items: rawItems.map((it, idx) => ({
+        rank: Number(it.rank ?? idx + 1),
+        quantity_sold: Number(it.quantity_sold ?? it.quantitySold ?? 0),
+        total_revenue: Number(it.total_revenue ?? it.totalRevenue ?? 0),
+        orders_count: Number(it.orders_count ?? it.ordersCount ?? 0),
+        source: it.source || 'featured',
+        product: it.product,
+        store: it.store,
+      })),
     };
   },
 

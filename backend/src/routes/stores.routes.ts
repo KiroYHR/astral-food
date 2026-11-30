@@ -141,30 +141,38 @@ storesRouter.get('/products/top-selling', async (req: Request, res: Response) =>
     type AggregatedDish = {
       product: any;
       quantitySold: number;
+      totalRevenue: number;
       orderIds: Set<string>;
       source: 'yesterday' | 'recent' | 'featured';
     };
 
     const aggregateItems = (
-      rows: Array<{ orderId: string; productId: string; quantity: number; product: any }>,
+      rows: Array<{ orderId: string; productId: string; quantity: number; unitPrice?: any; product: any }>,
       source: 'yesterday' | 'recent',
       excludeIds: Set<string>
     ) => {
       const map = new Map<string, AggregatedDish>();
       for (const row of rows) {
         if (!row.product || excludeIds.has(row.productId)) continue;
+        const qty = Number(row.quantity) || 1;
+        const unitPrice = Number(row.unitPrice) || Number(row.product.price) || 0;
         const current = map.get(row.productId) || {
           product: row.product,
           quantitySold: 0,
+          totalRevenue: 0,
           orderIds: new Set<string>(),
           source,
         };
-        current.quantitySold += Number(row.quantity) || 1;
+        current.quantitySold += qty;
+        current.totalRevenue += unitPrice * qty;
         current.orderIds.add(row.orderId);
         map.set(row.productId, current);
       }
       return Array.from(map.values()).sort(
-        (a, b) => b.quantitySold - a.quantitySold || b.orderIds.size - a.orderIds.size
+        (a, b) =>
+          b.totalRevenue - a.totalRevenue ||
+          b.quantitySold - a.quantitySold ||
+          b.orderIds.size - a.orderIds.size
       );
     };
 
@@ -243,7 +251,7 @@ storesRouter.get('/products/top-selling', async (req: Request, res: Response) =>
             },
           },
         },
-        orderBy: [{ store: { rating: 'desc' } }, { createdAt: 'desc' }],
+        orderBy: [{ store: { rating: 'desc' } }, { price: 'desc' }],
         take: limit * 4,
       });
 
@@ -254,6 +262,7 @@ storesRouter.get('/products/top-selling', async (req: Request, res: Response) =>
           selected.push({
             product: prod,
             quantitySold: 0,
+            totalRevenue: 0,
             orderIds: new Set<string>(),
             source: 'featured',
           });
@@ -268,6 +277,7 @@ storesRouter.get('/products/top-selling', async (req: Request, res: Response) =>
           selected.push({
             product: prod,
             quantitySold: 0,
+            totalRevenue: 0,
             orderIds: new Set<string>(),
             source: 'featured',
           });
@@ -280,6 +290,8 @@ storesRouter.get('/products/top-selling', async (req: Request, res: Response) =>
       rank: idx + 1,
       quantity_sold: entry.quantitySold,
       quantitySold: entry.quantitySold,
+      total_revenue: entry.totalRevenue,
+      totalRevenue: entry.totalRevenue,
       orders_count: entry.orderIds.size,
       ordersCount: entry.orderIds.size,
       source: entry.source,

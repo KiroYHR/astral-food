@@ -121,6 +121,7 @@ export interface StoreReviewsResponse {
 export interface TopSellingDishItem {
   rank: number;
   quantity_sold: number;
+  total_revenue?: number;
   orders_count: number;
   source: 'yesterday' | 'recent' | 'featured';
   product: Product;
