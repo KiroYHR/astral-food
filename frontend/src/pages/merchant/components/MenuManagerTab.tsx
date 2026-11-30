@@ -352,7 +352,7 @@ export const MenuManagerTab: React.FC<MenuManagerTabProps> = ({
         <div>
           <h2 className="text-xl sm:text-2xl font-black text-gray-900 flex items-center gap-2">
             <Utensils className="w-6 h-6 text-[#FF5A1F]" />
-            Quản Lý Thực Đơn & AI Menu Copilot
+            Quản Lý Thực Đơn
           </h2>
           <p className="text-xs sm:text-sm text-gray-500 mt-1">
             Phân nhóm theo từng danh mục, bật/tắt trạng thái món ăn 1 chạm và lưu ảnh trên Amazon S3

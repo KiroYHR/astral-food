@@ -552,7 +552,7 @@ export const MerchantDashboardPage: React.FC = () => {
                 }`}
               >
                 <Utensils className="w-4 h-4" />
-                <span>🍽️ Quản Lý Thực Đơn (AI Copilot)</span>
+                <span>🍽️ Quản Lý Thực Đơn</span>
                 <span className="px-1.5 py-0.5 rounded-md bg-orange-100 text-[#FF5A1F] text-[10px] font-bold">
                   {products.length}
                 </span>

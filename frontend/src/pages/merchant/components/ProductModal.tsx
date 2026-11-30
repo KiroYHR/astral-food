@@ -76,7 +76,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   // 1. Kích hoạt AI Menu Copilot
   const handleAICopilot = async () => {
     if (!name.trim()) {
-      toast.error('Vui lòng nhập Tên món ăn trước khi gọi AI Copilot!');
+      toast.error('Vui lòng nhập Tên món ăn trước khi gọi Trợ lý AI!');
       return;
     }
 
@@ -96,9 +96,9 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         setAiPriceSuggestion(res.suggested_price_range);
       }
 
-      toast.success('✨ AI Menu Copilot đã tối ưu nội dung & tags chuẩn SEO!');
+      toast.success('✨ Trợ lý AI đã tối ưu nội dung & tags chuẩn SEO!');
     } catch (err: any) {
-      toast.error(err.message || 'Lỗi khi gọi AI Copilot');
+      toast.error(err.message || 'Lỗi khi gọi Trợ lý AI');
     } finally {
       setIsGeneratingAI(false);
     }
@@ -215,7 +215,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
                 {initialProduct ? 'Chỉnh Sửa Món Ăn' : 'Thêm Món Ăn Mới Vào Thực Đơn'}
               </h3>
               <p className="text-xs text-orange-100 font-medium">
-                Tích hợp AI Menu Copilot & AWS S3 Presigned URL Upload
+                Tích hợp Trợ lý AI & AWS S3 Presigned URL Upload
               </p>
             </div>
           </div>
